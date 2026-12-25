@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Peonies for Lina</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#14060f">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@700&family=Rosarivo:ital@0;1&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#ffeae6;--paper:#fbe3e4;--wine:#43102a}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;overflow:hidden;color:var(--ink);font:17px/1.5 Rosarivo,"Hoefler Text",Georgia,serif;background:#14060f;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+h1,#help{position:fixed;left:0;right:0;margin:0 auto;text-align:center;pointer-events:none;transition:opacity .45s;text-shadow:0 1px 14px #0a0710,0 0 3px #0a0710}
+h1{top:max(18px,2.8vh);max-width:min(88vw,17em);font-size:clamp(20px,5.4vw,29px);font-weight:400;line-height:1.28;text-wrap:balance}
+h1.long{font-size:clamp(16px,4.4vw,24px);max-width:min(88vw,23em)}
+h1 b{font-weight:inherit;display:inline-block;white-space:nowrap}
+h1 i{font-style:inherit;display:inline-block;animation:land .9s cubic-bezier(.2,.7,.2,1) backwards;animation-delay:var(--d)}
+@keyframes land{from{opacity:0;transform:translate(var(--x),var(--y)) rotate(var(--r))}}
+#help{bottom:max(8px,1.2vh);font-size:15px;color:#f0c4c8;transition-duration:1.4s}
+#help button{pointer-events:auto;font:inherit;color:var(--ink);background:none;border:0;min-height:44px;padding:0 14px;cursor:pointer;text-shadow:inherit;text-decoration:underline;text-decoration-color:#d98a94;text-underline-offset:5px}
+#help p{margin:0}
+.wait{opacity:0!important}
+/* the tag hangs from the ribbon's knot: the button's origin is the top of its string */
+#tag{position:fixed;left:0;top:0;width:112px;height:104px;margin-left:-56px;padding:0;border:0;background:none;transform-origin:50% 0;cursor:pointer;transition:opacity .4s;touch-action:none}
+#tag::before{content:"";position:absolute;left:50%;top:0;height:66px;border-left:1px solid #f3cfda}
+#tag span{position:absolute;left:0;right:0;bottom:0;height:46px;padding-top:9px;display:grid;place-items:center;background:var(--paper);color:var(--wine);font:italic 19px/1 Rosarivo,Georgia,serif;
+  clip-path:polygon(16% 0,84% 0,100% 34%,100% 100%,0 100%,0 34%)}
+#tag span::before{content:"";position:absolute;top:5px;left:calc(50% - 3px);width:6px;height:6px;border-radius:50%;background:var(--wine)}
+:focus-visible{outline:2px solid #ff8fb4;outline-offset:3px}
+dialog{width:min(86vw,360px);padding:34px 30px 22px;border:0;color:var(--wine);background:var(--paper);font-size:20px;line-height:1.5;box-shadow:0 24px 70px #000a}
+dialog::backdrop{background:#0c0509b8}
+dialog p{margin:0 0 .9em}
+dialog .from{font-style:italic;font-size:25px;margin-bottom:.5em}
+dialog button{font:inherit;font-size:16px;color:inherit;background:none;border:0;border-top:1px solid #43102a40;width:100%;min-height:48px;padding-top:10px;cursor:pointer}
+@media(prefers-reduced-motion:reduce){h1,h1 i,#help,#tag{transition:none;animation:none}}
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="A bouquet of peonies under a full moon, drawn from the words I love you"></canvas>
+<h1 class="wait" id="line" aria-live="polite">Peonies only last a week, so I made you some that stay.</h1>
+<button id="tag" class="wait" aria-haspopup="dialog"><span>for Lina</span></button>
+<div id="help" class="wait"><p id="hint">Tap a flower. Drag to turn them. Pinch to read.</p><button id="again">Watch them bloom again</button></div>
+<dialog id="note">
+  <p>Lina,</p>
+  <p>Look closely at any petal. It’s the same three words, <span id="count">thousands of</span> times. Even the moon says it.</p>
+  <p class="from">Haider</p>
+  <form method="dialog"><button>Back to the flowers</button></form>
+</dialog>
+
+<script>
+{
+/* ---------- Haider's words: change these freely ---------- */
+const OPENING='Lina, look up.';
+const LINE='Peonies only last a week, so I made you some that stay.';
+const FLOWERS=[
+  'If a smoker knows smoking destroys their lungs, then what’s wrong with loving someone, knowing there’s no chance?',
+  'We know the rain will soak us, and some of us still walk home slowly.',
+  'People plant flowers knowing they won’t last. Seeing them bloom is enough.',
+  'Everyone knows how the sad song ends, and we still play it again.',
+  'Sailors know the sea belongs to no one, and they love it anyway.',
+  'Icarus was warned about the sun. I like to think he enjoyed the view.',
+  'Nobody asks a sunset to stay. It’s enough to have seen it.',
+  'Some songs were never written for us, and we still know every word.',
+];
+const MOON='The sea never asks the moon to come down. It just keeps a little of its light.';
+
+const $=id=>document.getElementById(id), canvas=$('c');
+const TEXT='I LOVE YOU ', CHARS='ILOVEYU ';           // slot 7 is the blank between words
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const FALLING=24, TRAIL=12, START=2.3, DONE=14;        // seconds: the bouquet starts after the moon, all has bloomed
+const TIE=-2.3;                                        // height of the ribbon
+// what a surface belongs to; the vertex shader places each kind differently (0 and up: petals a tap shakes loose)
+const BOUQUET=-1, SKY=-2, TULLE=-3, SAKURA=-6;
+
+/* ---------- small maths ---------- */
+let seedN;                                             // fixed seed, so the picture is the same on every phone
+const rnd=()=>{seedN=seedN+0x6D2B79F5|0;let t=Math.imul(seedN^seedN>>>15,1|seedN);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const rr=(a,b)=>a+(b-a)*rnd(), mix=(a,b,t)=>a+(b-a)*t, clamp=(x,a,b)=>Math.min(b,Math.max(a,x)), ease=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
+const {sin,cos,PI,hypot,exp,abs}=Math, rad=PI/180;
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const norm=a=>{const l=hypot(...a)||1;return[a[0]/l,a[1]/l,a[2]/l]};
+const basis=A=>{const X=norm(cross(A,[.31,.12,.94]));return[X,cross(X,A)]};
+const pal=(...h)=>h.map(c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)/255));
+const mix3=(a,b,t)=>[mix(a[0],b[0],t),mix(a[1],b[1],t),mix(a[2],b[2],t)];
+const ramp=(p,t)=>{t=clamp(t,0,1);return t<.5?mix3(p[0],p[1],t*2):mix3(p[1],p[2],t*2-1)};
+const curve=(...p)=>t=>{const s=clamp(t,0,1)*(p.length-1),i=Math.min(p.length-2,Math.floor(s)),k=s-i,g=j=>p[clamp(j,0,p.length-1)],[a,b,c,d]=[g(i-1),g(i),g(i+1),g(i+2)];
+  return b.map((_,n)=>.5*(2*b[n]+(c[n]-a[n])*k+(2*a[n]-5*b[n]+4*c[n]-d[n])*k*k+(3*b[n]-a[n]-3*c[n]+d[n])*k**3))};
+
+/* ---------- every part of the picture is a surface f(u,v,open) covered in rows of text ---------- */
+const STRIDE=29; let letters,body,tris,veil,glints,phrases,clock,heads;
+const contact=(p,own)=>heads.reduce((m,h,i)=>i===own?m:m*(1-.45*(1-ease((hypot(...sub(p,h.c))/h.s-.75)/.8))),1);   // soft shadow where flowers touch
+function surface({f,size,col,birth=()=>0,bloom=0,kind=BOUQUET,grid=[8,8],occ=()=>1,from=0,mat=0,solid=true,own=-1,lines}){
+  const seed=rnd(), e=.012;
+  const frame=(u,v,b)=>{
+    const T=norm(sub(f(u+e,v,b),f(u-e,v,b))), V=sub(f(u,Math.min(1,v+e),b),f(u,Math.max(0,v-e),b));
+    return[f(u,v,b),T,norm(cross(T,V))];
+  };
+  const put=(out,u,v,x,y,z,late)=>{
+    const [p1,t1,n1]=frame(u,v,1),[p0,t0,n0]=frame(u,v,0);
+    out.push(...p1,...p0,...t1,...t0,...n1,...n0,...col(u,v),x,y,z,late?seed:rnd(),birth(u,v)+late+clock,bloom+clock,kind,occ(u,v)*(kind===BOUQUET?contact(p1,own):1));
+  };
+  let tall=0; for(let i=0;i<12;i++)tall+=hypot(...sub(f(0,(i+1)/12,1),f(0,i/12,1)));
+  const rows=lines||Math.max(1,Math.round(tall/(size*.9))); let at=0;
+  for(let j=0;j<rows;j++){
+    const v=(j+.5)/rows; if(v<from)continue;
+    const M=20, len=[0]; let prev=f(-1,v,1);
+    for(let i=1;i<=M;i++){const p=f(-1+2*i/M,v,1);len.push(len[i-1]+hypot(...sub(p,prev)));prev=p}
+    const n=Math.floor(len[M]/(size*.66)), row=[];
+    for(let k=0;k<n;k++)row.push(CHARS.indexOf(TEXT[at++%11]));
+    for(let k=0,i=1;k<n;k++){
+      const want=(k+.5)/n*len[M]; while(len[i]<want)i++;
+      const u=-1+2*(i-1+(want-len[i-1])/(len[i]-len[i-1]))/M, cf=row[k], cb=row[n-1-k];
+      if(cf===6&&kind<0&&kind>SAKURA)phrases++;          // U ends every "I LOVE YOU"
+      if(cf<7||cb<7)put(letters,u,v,cf,cb,size,0);                   // cb is what the slot shows when read from behind
+    }
+  }
+  if(!solid)return;
+  // a dark solid lies underneath, so near petals hide far ones
+  const [gu,gv]=grid, base=body.length/STRIDE;
+  for(let j=0;j<=gv;j++)for(let i=0;i<=gu;i++){const u=-1+2*i/gu,v=clamp(j/gv,.004,.996);put(body,u,v,u,v,mat,.8)}
+  for(let j=0;j<gv;j++)for(let i=0;i<gu;i++){const a=base+j*(gu+1)+i,b=a+gu+1;(kind===TULLE?veil:tris).push(a,a+1,b,b,a+1,b+1)}
+}
+const PETAL=1, LEAF=2, PAPER=3, SATIN=4;               // materials, for the fragment shader
+function tube(path,r,o){
+  const[X,Z]=basis(norm(sub(path(1,1),path(0,1))));
+  surface({grid:[10,4],occ:()=>.9,...o,f:(u,v,b)=>{const p=path(clamp((u+1)/2,0,1),b),a=v*2*PI;return[0,1,2].map(i=>p[i]+r*(X[i]*cos(a)+Z[i]*sin(a)))}});
+}
+const ball=(c,r,o)=>surface({grid:[8,5],...o,f:(u,v)=>{const a=u*PI,b=(v-.5)*PI*.94;return[c[0]+r*sin(a)*cos(b),c[1]+r*sin(b),c[2]+r*cos(a)*cos(b)]}});
+const disc=(c,X,Y,r,o)=>surface({grid:[8,5],...o,f:(u,v)=>{const y=v*1.96-.98,x=u*Math.sqrt(1-y*y);return c.map((k,i)=>k+r*(X[i]*x+Y[i]*y))}});
+
+/* a petal or leaf: grows out of c along axis A, turned by phi, curling from angle b to angle t */
+function blade({c,A,s=1,phi,open,bud=open,sd=0,ruffle=0,notch=0,leaf=false}){
+  A=norm(A); const [X,Z]=basis(A), cp=cos(phi), sp=sin(phi);
+  const shape=(u,v,[L,W,b,t,R])=>{
+    const k=(t-b)*rad;
+    const q=leaf?v:v*(1-.24*abs(u)**2.6-notch*exp(-((u*4.5)**2))-.02*sin(u*6+sd));
+    const th=b*rad+k*q, w=leaf?W*(sin(PI*Math.min(.995,q*.96+.03))**.8)*(1-.35*q):W*(.16+.84*sin(Math.min(1,q*1.12)*PI/2));
+    const a=u*w/R, cup=(leaf?abs(u)*w*.35:R*(1-cos(a)))+ruffle*q**3*(sin(u*4.2+sd)+.45*sin(u*8+sd*2.3));
+    const r=.05+L*(cos(b*rad)-cos(th))/k-cup*cos(th), h=L*(sin(th)-sin(b*rad))/k+cup*sin(th), g=leaf?u*w:R*sin(a);
+    const x=r*cp-g*sp, z=r*sp+g*cp;
+    return[0,1,2].map(i=>c[i]+s*(X[i]*x+A[i]*h+Z[i]*z));
+  };
+  return(u,v,o)=>shape(u,v,o?open:bud);
+}
+
+/* ---------- the bouquet ---------- */
+const PINK=pal('#b51a55','#fa6fa1','#ffcfde'), BLUSH=pal('#c93a70','#ff9fbe','#ffeaf0'), ROSE=pal('#84093f','#ea2a72','#ff93b9'), IVORY=pal('#d4567c','#ffd3cd','#fff2ea'),
+      GREEN=pal('#123f2c','#3b8059','#a9d8a6'), STEM=pal('#3c2b22','#7b7a4c','#c3cc92'), SAGE=pal('#46523f','#93a37f','#e3e8cd'), VEIL=pal('#c9a2ae','#f4dbe1','#ffffff'),
+      RIBBON=pal('#3a1f58','#9363cc','#e2c8ff'), GOLD=pal('#a8561a','#f2a93b','#ffe28a'), CREAM=pal('#cdbcae','#fbeee2','#ffffff');
+
+//        petals length width  base° tip° cup  ruffle
+const FULL=[[7, 1.18, .66, 108, 40, .80, .035],[7, 1.10, .58, 92, 20, .66, .040],[7, 1.00, .52, 76, 2, .54, .050],
+            [7,  .90, .45,  58,-18, .44, .055],[6,  .78, .38, 42,-30, .36, .060],[6,  .62, .30, 24,-26, .28, .060]];
+const CUP =[[8, 1.18, .62, 110, 46, .80, .035],[8, 1.10, .56, 97, 34, .66, .040],[7, 1.00, .50, 86, 24, .56, .045],[7, .84, .42, 72, 16, .46, .050]];   // open heart with stamens
+function peony({c,A,s,p,start,form=FULL,closed,own}){
+  A=norm(A);
+  (closed?FULL.slice(2,4):form).forEach(([n,L,W,b,t,R,ruffle],l)=>{
+    const spots=[];
+    for(let i=0;i<n;i++){
+      const j=rr(-7,7), bud=[L*.62,W*.72,(closed?30:38)-l*4+j,-52,R*.5], sd=rr(0,9), fleck=p===IVORY&&l>1&&rnd()<.4;
+      const open=closed?bud:[L*rr(.94,1.05),W*rr(.92,1.08),b+j,t+j*1.6,R], tone=rr(-.09,.09)-l*.04;
+      const f=blade({c,A,s,phi:(i+rr(-.12,.12))/n*2*PI+l*2.4,open,bud,sd,ruffle,notch:rr(.01,.07)});spots.push(f(rr(-.6,.6),.94,1));
+      surface({f,own,mat:PETAL,
+        size:.058,grid:[10,7],from:l>1?.28:.1,birth:(u,v)=>start+(5-l)*.13+v*.6,bloom:start+2.3,
+        col:(u,v)=>{const vein=.05*sin(u*26+sin(v*5+sd)*1.5)*v,k=ramp(p,.12+.86*v**1.5+.1*u*u+tone+vein);return fleck&&sin(u*7+sd)+sin(v*9+sd*2)>1.25?mix3(k,ROSE[1],.7):k},
+        occ:(u,v)=>mix(.28,1,v**.9)*mix(.86,1,l/5)*(v>.94?1.12:1)});
+    }
+    if(!closed&&l<4)for(let i=0;i<3;i++)glints.push(...spots.splice(Math.floor(rnd()*spots.length),1)[0],-rr(.05,1));
+  });
+  if(form===CUP&&!closed){                             // golden stamens around the open heart
+    const[X,Z]=basis(A);
+    for(let i=0;i<54;i++){
+      const a=i*2.39996, k=Math.sqrt(i/54), out=.05+.27*k+rr(-.02,.02), up=.44-.17*k+rr(-.03,.03);
+      const path=(t,o)=>{const q=(o?1:.5)*s,r=(.03+out*t**1.4)*q,h=(.08+up*sin(t*1.5))*q;return[0,1,2].map(n=>c[n]+X[n]*cos(a)*r+Z[n]*sin(a)*r+A[n]*h)};
+      tube(path,.013,{size:.044,own,col:u=>ramp(GOLD,u>.45?1:.25+.3*(u+1)),birth:u=>start+1.2+(u+1)*.3,bloom:start+2.3,grid:[5,3],occ:u=>.75+.45*(u>.45)});
+    }
+  }
+}
+function leaf(c,A,phi,L,W,b,t,at,own){
+  const o=[L,W,b,t,1],sd=rr(0,9),tone=rr(-.12,.12);
+  surface({f:blade({c,A,phi,open:o,sd,leaf:true}),size:.066,mat:LEAF,own,col:(u,v)=>ramp(GREEN,.42+tone+.35*v-.25*abs(u)+(abs(u)<.09?.35:0)),
+    birth:(u,v)=>at+v*.8,grid:[8,10],occ:(u,v)=>mix(.4,1,v)});
+}
+function stem(top,A,at){
+  const a=Math.atan2(top[2],top[0]), out=hypot(top[0],top[2]), p0=sub(top,A.map(x=>x*.08)), foot=.08+out*.17;
+  tube(curve(p0,[p0[0]*.6,mix(p0[1],TIE,.5),p0[2]*.6],[cos(a)*.09,TIE,sin(a)*.09],[-cos(a)*foot,rr(-4.55,-3.9),-sin(a)*foot]),.034,
+    {size:.056,col:u=>ramp(STEM,.42+.2*sin(u*9+a)+.2*u*-1),birth:u=>at+(1-u)*.8,grid:[20,5]});
+}
+function bouquet(){
+  const ring=(n,r,y,turn,lean,up,s,list)=>list.map(([p,form],i)=>{const a=turn+i*2*PI/n;return{c:[cos(a)*r,y+rr(-.05,.05),sin(a)*r],A:[cos(a)*lean,up,sin(a)*lean],s:s*rr(.97,1.04),p,form}});
+  heads=[{c:[0,1.24,.06],A:[-.1,1,.5],s:.84,p:PINK},
+    ...ring(4,.94,.70,PI/4,.75,.85,.80,[[ROSE],[IVORY],[PINK],[BLUSH]]),
+    ...ring(6,1.52,-.06,PI/6,1,.52,.78,[[PINK],[BLUSH,CUP],[ROSE],[BLUSH],[PINK,CUP],[IVORY]])];
+  for(const [a,r,y,p] of[[2.62,1.75,1.12,ROSE],[.42,1.72,1.02,PINK],[4.5,1.6,1.2,PINK]])heads.push({c:[cos(a)*r,y,sin(a)*r],A:[cos(a)*.8,1,sin(a)*.8],s:.46,p,closed:true});
+  heads.forEach((h,i)=>{
+    const A=norm(h.A), start=h.closed?3.4+(i%3)*.2:2.3+i*.17;
+    stem(h.c,A,i*.06); peony({...h,start,own:i});
+    if(h.closed)for(let k=0;k<5;k++)leaf(sub(h.c,A.map(x=>x*.04)),A,k*2*PI/5+i,.29,.11,62,-8,start,i);
+  });
+  // peony leaves reaching out under the heads
+  const [X,Z]=basis([0,1,0]), turn=a=>Math.atan2(cos(a)*Z[0]+sin(a)*Z[2],cos(a)*X[0]+sin(a)*X[2]);
+  for(let i=0;i<14;i++){
+    const a=i/14*2*PI+rr(-.1,.1),lo=i%2;
+    leaf([cos(a)*.95,lo?-.62:.25,sin(a)*.95],[0,1,0],turn(a),lo?rr(1.15,1.35):rr(1.2,1.4),rr(.2,.27),lo?72:50,lo?112:82,1.9+rnd()*.6);
+  }
+  // eucalyptus: some sprays rise behind the heads, others spill over the rim
+  for(const [a,rise,reach] of[[2.5,1.75,1.05],[.75,1.6,1.05],[4.3,1.8,1],[5.6,1.6,1],[1.15,-.75,1.1],[2.1,-.8,1.05],[3.3,-.7,1.15],[6.1,-.7,1.15],[4.7,-.8,1.1]]){
+    const d=[cos(a),0,sin(a)], side=[-sin(a),0,cos(a)], up=rise>0, y0=up?.25:-.5;
+    const P=t=>[d[0]*(1.0+reach*t)+side[0]*.12*sin(t*4+a),y0+(up?rise*t-.12*t*t:.34*sin(t*2)+rise*t*t),d[2]*(1.0+reach*t)+side[2]*.12*sin(t*4+a)];
+    tube(P,.011,{size:.042,col:()=>STEM[1],birth:u=>2.2+(u+1)*.4});
+    for(let k=2;k<13;k++){
+      const t=k/12,q=P(t),sgn=k%2?1:-1,r=mix(.145,.065,t)*rr(.88,1.1),Y=norm([side[0]*sgn+d[0]*.35,.35+rr(-.25,.25),side[2]*sgn+d[2]*.35]),N=norm([d[0]*.8+rr(-.3,.3),.6,d[2]*.8+rr(-.3,.3)]),Xk=norm(cross(Y,N));
+      disc(q.map((v,n)=>v+Y[n]*r*1.05),Xk,Y,r,{size:.042,mat:LEAF,col:(u,v)=>ramp(SAGE,.32+.45*v+.12*sin(k*7)-.15*abs(u)),birth:()=>2.4+t*.9,occ:(u,v)=>.6+.45*v});
+    }
+  }
+  // baby's breath, a haze of tiny blossoms around the outline
+  for(let i=0;i<18;i++){
+    const hi=i>5, a=hi?PI*.92+(i-6)/11*1.16*PI:i*PI/3, r=hi?rr(1.2,1.65):rr(1.95,2.15), top=[cos(a)*r,hi?rr(1.45,1.85):rr(.4,.62),sin(a)*r], node=[top[0]*.82,top[1]-.36,top[2]*.82], at=3+rnd()*1.2;
+    tube(curve([top[0]*.45,-.4,top[2]*.45],node),.009,{size:.04,col:()=>STEM[1],birth:u=>at-.6+(u+1)*.3,grid:[4,3]});
+    for(let k=0;k<11;k++){
+      const q=[top[0]+rr(-.27,.27),top[1]+rr(-.2,.22),top[2]+rr(-.27,.27)];
+      tube(curve(node,q),.005,{size:.036,lines:1,col:()=>STEM[1],birth:()=>at,grid:[2,3]});
+      ball(q,rr(.024,.046),{size:.03,col:(u,v)=>ramp(CREAM,.45+.7*v),birth:()=>at+.4+rnd()*.5,grid:[6,4]});
+    }
+  }
+  // sheer tulle: two layers of fine pleats, the words run up along them, the stems show through
+  const cone=(rim,k,ph)=>(a,h)=>{
+    const top=rim+.09*sin(a*7+ph)+.05*sin(a*17+ph*2)-.2*Math.max(0,cos(a))**2, y=mix(-3.12,top,h), d=y-TIE, q=Math.min(1,abs(d)*1.8);
+    const r=k*(d<0?.18+.40*(-d/.82)**1.1:.18+1.52*(d/1.95)**.92)*(1+(.040*sin(a*26+ph)+.030*sin(a*9+ph*3))*q);
+    return[sin(a)*r,y,cos(a)*r];
+  };
+  for(const [rim,k,ph,lines] of[[-.32,1,0,74],[-.12,.9,1.7,52]]){
+    const f=cone(rim,k,ph);
+    surface({f:(u,v)=>f((v*2-1)*PI,clamp((u+1)/2,0,1)),kind:TULLE,mat:PAPER,size:.05,lines,col:(u,v)=>ramp(VEIL,.35+.3*u+.35*sin(v*2*PI*26+ph)),birth:(u,v)=>1.2+(u+1)*.6+abs(v-.5),grid:[16,220],occ:u=>.75+.25*abs(u)});
+    surface({f:(u,v)=>f(u*PI,.985+.03*v),solid:false,lines:1,size:.05,col:()=>VEIL[2],birth:u=>2.5+abs(u)*.6});
+  }
+  // satin ribbon: band, double bow, tails with swallow-tail ends, knot
+  const satin=(f,at,grid)=>surface({f,size:.053,mat:SATIN,col:(u,v)=>ramp(RIBBON,.5+.34*sin(u*4+v*2)+(abs(v-.5)>.42?.35:0)),birth:u=>at+(u+1)*.35,grid});
+  satin((u,v)=>[sin(u*PI)*.235,TIE-.11+.22*v,cos(u*PI)*.235],2.6,[32,3]);
+  for(const s of[-1,1]){
+    for(const [size,lift,z,at] of[[1.0,.05,.26,3],[.66,.2,.36,3.2]])satin((u,v)=>{
+      const t=clamp((u+1)/2,0,1),w=(v-.5)*.36*(.4+.6*sin(PI*t));
+      return[s*size*sin(PI*t)**.85,TIE+.02+.29*size*sin(2*PI*t)+(.06+lift)*sin(PI*t)+w*.62,z+.12*sin(PI*t)+w*.78]},at,[30,5]);
+    for(const [len,out,at] of[[1.55,.42,3.4],[1.12,.82,3.6]])satin((u,v)=>{
+      const t=clamp((u+1)/2,0,1),w=(v-.5)*mix(.12,.25,t);
+      return[s*(.04+out*t**1.2+.07*sin(t*6.5))+w,TIE-.02-len*t+w*s*.35+.12*(1-2*abs(v-.5))*ease((t-.86)/.14),.32+(.24*len)*t+.07*sin(t*7+s)]},at,[28,5]);
+  }
+  satin((u,v)=>{const a=u*1.7,b=(v-.5)*2.6;return[sin(a)*.14*cos(b*.6),TIE+.12*sin(b),.31+.11*cos(a)*cos(b)]},3.7,[12,8]);
+}
+
+/* ---------- the night: moon, thin cloud, stars, cherry petals on the wind ---------- */
+const MARIA=[[-.34,.36,.27,.85],[-.05,.50,.20,.55],[.24,.36,.21,.75],[.42,.12,.23,.85],[.60,.30,.13,.6],[-.55,.02,.26,.6],[-.24,-.02,.20,.45],[.30,-.12,.15,.4],[-.38,-.36,.17,.45],[-.72,.32,.12,.4]];   // x, y, radius, darkness
+const mare=(x,y)=>MARIA.reduce((s,[a,b,r,k])=>s+k*exp(-((x-a)**2+(y-b)**2)/(r*r)),0);
+let craters=[];                                        // x, y, radius: the letters and the shader draw the same ones
+function moonface(){                                   // brightness of the moon's surface at x,y
+  return(x,y)=>{
+    let m=1.02-.62*Math.min(1,mare(x+.03*sin(y*13),y+.03*sin(x*11)))+.05*sin(x*31+y*9)*sin(y*27);
+    for(const[a,b,r]of craters){const dx=x-a,dy=y-b,d=hypot(dx,dy)/r;if(d<1.6)m+=.40*exp(-(((d-1)/.2)**2))*(.35+.65*(dx*.7-dy*.7)/(d*r+1e-4))-.17*(1-ease((d-.6)/.3))}
+    const tx=x-.1,ty=y+.66,td=hypot(tx,ty);m+=.34*exp(-td*2.6)*(.5+.5*sin(Math.atan2(ty,tx)*9+sin(td*9)))**2;     // rays around the southern crater
+    return m*(1-.30*(x*x+y*y)**3)*(1-.42*ease((x*.72-y*.55+.15)/1.2));
+  };
+}
+function scene(){
+  const MOONLIGHT=pal('#3b2526','#b08579','#ffeeda'), SAKURA_P=pal('#e0668f','#ffb9cf','#fff0f4');
+  craters=Array.from({length:62},()=>{const a=rr(0,2*PI),d=Math.sqrt(rnd())*.94;return[cos(a)*d,sin(a)*d,.022+.085*rnd()**2.6]}).concat([[.1,-.66,.085],[-.2,.12,.07]]);
+  const face=moonface();
+  disc([0,0,0],[1,0,0],[0,1,0],1,{kind:SKY,solid:false,size:.046,birth:(u,v)=>.5+(1-v)*1.5,col:(u,v)=>{const y=v*1.96-.98;return ramp(MOONLIGHT,face(u*Math.sqrt(1-y*y),y))}});
+  for(let i=0;i<72;i++){                               // most of the petals pass behind the bouquet
+    const s=rr(.7,1.15),o=[.27*s,.15*s,80,48,.3];
+    surface({kind:SAKURA,bloom:i-clock,mat:PETAL,size:.046,grid:[6,5],f:blade({c:[0,-.04,-.1],A:[0,1,0],phi:1,open:o,sd:i,notch:.24}),col:(u,v)=>ramp(SAKURA_P,.1+v),birth:()=>-9,occ:(u,v)=>.7+.4*v});
+  }
+}
+function loosePetals(){                                // peony petals that a tap shakes loose
+  for(let i=0;i<FALLING;i++){const p=[PINK,ROSE,BLUSH,PINK][i%4];
+    surface({f:blade({c:[0,-.05,-.15],A:[0,1,0],phi:1,open:[.34,.19,80,30,.24],sd:i,ruffle:.02,notch:.06}),mat:PETAL,size:.05,col:(u,v)=>ramp(p,.3+.6*v),birth:()=>-30,kind:i,grid:[6,5]})}
+}
+let data;
+function build(){
+  seedN=20;letters=[];body=[];tris=[];veil=[];glints=[];phrases=0;heads=[];
+  clock=0;scene();clock=START;bouquet();loosePetals();
+  for(let i=0;i<44;i++)glints.push(rr(-2.8,2.8),rr(-4.4,2.8),rr(-2.6,3),rr(.01,1));     // fireflies: same buffer, positive seed
+  data={letters:new Float32Array(letters),body:new Float32Array(body),tris:new Uint32Array(tris.concat(veil)),solid:tris.length,veil:veil.length,glints:new Float32Array(glints)};
+  console.assert(data.letters.every(Number.isFinite)&&data.body.every(Number.isFinite)&&phrases>1000,'the geometry is broken');
+  letters=body=tris=veil=glints=null;$('count').textContent=phrases.toLocaleString('en');
+}
+
+/* ---------- shaders ---------- */
+const COMMON=`#version 300 es
+precision highp float; precision highp int;
+uniform vec3 uMoon,uBg; uniform float uAsp,uNow,uWind,uT,uDim; uniform vec4 uTap;
+`;
+const VERT=glyph=>COMMON+`${glyph?'#define GLYPH':''}
+layout(location=0) in vec3 aP1; layout(location=1) in vec3 aP0; layout(location=2) in vec3 aT1; layout(location=3) in vec3 aT0;
+layout(location=4) in vec3 aN1; layout(location=5) in vec3 aN0; layout(location=6) in vec3 aCol;
+layout(location=7) in vec4 aMisc;  // letters: front, behind, size, seed    solids: u, v, material, seed
+layout(location=8) in vec4 aTime;  // birth, bloom, kind, light
+layout(location=9) in vec2 aCorner;
+uniform mat4 uP,uV,uV0; uniform float uTan,uD; uniform vec2 uLamp; uniform vec4 uTrail[${TRAIL}],uFall[${FALLING}];
+out vec3 vC,vN,vCol; out vec2 vUV; out float vA,vOcc,vGlow; flat out float vMat;
+mat3 turn(vec3 k,float a){float s=sin(a),c=cos(a),d=1.-c;return mat3(c+k.x*k.x*d,k.y*k.x*d+k.z*s,k.z*k.x*d-k.y*s,k.x*k.y*d-k.z*s,c+k.y*k.y*d,k.z*k.y*d+k.x*s,k.x*k.z*d+k.y*s,k.y*k.z*d-k.x*s,c+k.z*k.z*d);}
+void main(){
+  float seed=aMisc.w, s2=fract(seed*57.31), s3=fract(seed*913.7), K=aTime.z, gs=1.; bool held=K==-1.||K==-3.;
+  float k=clamp((uT-aTime.x-seed*.5)/1.5,0.,1.); float q=pow(1.-k,3.); k=1.-q;
+  float b=clamp((uT-aTime.y)/3.6,0.,1.); b=b*b*(3.-2.*b); b+=b*.03*sin(uWind*.8+aTime.y*4.);
+  vec3 P=mix(aP0,aP1,b), T=normalize(mix(aT0,aT1,b)), N=normalize(mix(aN0,aN1,b)), C; vCol=aCol; vOcc=aTime.w;
+#ifdef GLYPH
+  vA=smoothstep(0.,.35,k);
+#else
+  vA=smoothstep(0.,.9,k);
+#endif
+  if(held){
+#ifdef GLYPH
+    float a=q*(1.6+2.6*seed), c=cos(a), s=sin(a);
+    P.xz=mat2(c,s,-s,c)*P.xz*(1.+q*(.5+1.7*s2)); P.y+=q*(s3*4.6-3.);
+#endif
+    C=(uV*vec4(P,1.)).xyz; T=mat3(uV)*T; N=mat3(uV)*N;
+  }else if(K>-.5){                                     // shaken loose
+    float age=uNow-uFall[int(K)].w; mat3 R=turn(normalize(vec3(sin(K*3.),.6,cos(K*5.))),age*(.8+.6*fract(K*.37))+K);
+    P=R*P+uFall[int(K)].xyz+vec3(sin(age*1.1+K)*.4+age*.10*sin(K*7.),-.55*age,cos(age*.9+K)*.3);
+    C=(uV0*vec4(P,1.)).xyz; T=mat3(uV0)*R*T; N=mat3(uV0)*R*N; vA=smoothstep(0.,.4,age)*(1.-smoothstep(4.5,6.5,age));
+  }else if(K>-6.5&&K<-5.5){                            // cherry petals on the wind
+    float i=aTime.y+1., r1=fract(i*.61803), r2=fract(i*.75488), r3=fract(i*.56984), z=r3<.13?1.9:mix(-2.8,-8.5,r2), hh=(uD-z)*uTan, sp=.5+r2;
+    mat3 R=turn(normalize(vec3(sin(i*3.),.7,cos(i*5.))),uWind*(.5+r1)+i*9.);
+    C=R*P+vec3((1.25-2.5*fract(r1+uWind*sp*.030+.03*sin(uWind*.3+i)))*hh*uAsp,(1.2-2.4*fract(r3*7.+uWind*sp*.036))*hh,z-uD); T=R*T; N=R*N;
+    vA=smoothstep(.3,2.2,uT); vOcc*=mix(1.05,.62,smoothstep(-2.,-8.,z));
+  }else{                                               // the sky, measured in half screen heights
+    vec2 p=P.xy; float r=1.;
+#ifdef GLYPH
+    p+=(vec2(s2,s3)-.5)*q*1.6;
+#endif
+    vA*=.5; r=uMoon.z; p=p*r+uMoon.xy; vOcc*=.97+.05*sin(uWind*.6+P.y*5.);
+    float z=uD+10.-P.z; C=vec3((p+uBg.xy)*uBg.z*uTan*z,-z); gs=uBg.z*uTan*z*r; vOcc*=uDim;
+  }
+  if(held||K>-.5)vOcc*=mix(1.34,.74,smoothstep(1.5,8.,length(C.xy-uLamp)));      // the moon lights the near side of the bouquet
+  // fingers: letters scatter around the trail the finger leaves, petals only lean away
+  vec4 clip=uP*vec4(C,1.); vec2 at=clip.xy/clip.w*vec2(uAsp,1.), push=vec2(0.); float f=0.;
+  for(int i=0;i<${TRAIL};i++){vec2 d=at-uTrail[i].xy; float w=uTrail[i].z*exp(-dot(d,d)*uTrail[i].w); push+=d*w; f+=w;}
+  f=1.-exp(-1.3*f); push=normalize(push+vec2(1e-5))*f;
+  float age=uNow-uTap.z, wave=(length(at-uTap.xy)-age*.95)/.075, ring=exp(-wave*wave)*exp(-age*1.9)*step(0.,age);
+  float unit=-C.z*uTan; vGlow=f*.35+ring*.9;
+  C.xy+=push*.045*unit;
+#ifdef GLYPH
+  C+=vec3((vec2(s2,s3)-.5)*.2*f*f*unit,(f*f*seed*.1+ring*.045)*unit);
+  if(held){T=normalize(mix(T,vec3(1.,0.,0.),q)); N=normalize(mix(N,vec3(0.,0.,1.),q));}
+  if(dot(N,C)>0.)N=-N;
+  float ch=aMisc.x; if(T.x<0.){T=-T;ch=aMisc.y;}      // always reads left to right, never mirrored
+  T=normalize(T-N*dot(T,N)); vec3 U=cross(N,T); float sp=(s3-.5)*5.*f*f; vec3 T2=T*cos(sp)+U*sin(sp); U=cross(N,T2);
+  C+=N*.012+(T2*aCorner.x+U*aCorner.y)*aMisc.z*gs*(1.+q*.9+f*.25+ring*.5);
+  vUV=vec2((ch+aCorner.x+.5)/8.,.5-aCorner.y); vMat=K==-3.?.22:1.;       // how much a letter hides: tulle is sheer
+  vGlow+=(K==-2.?.12:.55)*pow(.5+.5*sin(uWind*1.1+seed*80.),40.)+q*.25;
+#else
+  vUV=aMisc.xy; vMat=aMisc.z;
+#endif
+  vC=C; vN=N; gl_Position=uP*vec4(C,1.);
+#ifdef GLYPH
+  float z=C.z+.045; gl_Position.z=(uP[2][2]*z+uP[3][2])/-z*gl_Position.w;     // letters win against the surface they lie on
+#endif
+}`;
+const LIGHT=`
+in vec3 vC,vN,vCol; in vec2 vUV; in float vA,vOcc,vGlow; flat in float vMat; out vec4 o;
+const vec3 L=vec3(-.600,.640,.480);
+vec3 film(vec3 c){ float m=max(c.r,max(c.g,c.b)); if(c.g<c.r*1.02)c*=mix(vec3(1.22,.84,.95),vec3(1.),smoothstep(.30,.95,m)); return c*(m>.7?(.7+.34*(1.-exp(-(m-.7)*2.2)))/m:1.); }      // bright petals keep their colour instead of burning out
+vec3 lit(vec3 col,out vec3 N,out vec3 V){
+  V=normalize(-vC); N=normalize(vN); if(dot(N,V)<0.)N=-N;
+  float d=dot(N,L)*.5+.5, rim=pow(1.-max(0.,dot(N,V)),2.6);
+  return col*(vec3(.36,.25,.30)+vec3(1.24,1.17,1.14)*d*d)*vOcc+(col*.4+vec3(.42,.31,.27))*rim*(.18+.82*max(0.,dot(N.xy,normalize(L.xy))))*.6*vOcc;      // key light, then the moon catching the edges
+}`;
+const FRAG_LETTER=COMMON+LIGHT+`
+uniform sampler2D uTex;
+void main(){ float a=vA*min(1.,texture(uTex,vUV,-.7).r*1.25); if(a<.02)discard;
+  vec3 N,V,c=film(lit(mix(vCol,vec3(1.),.10),N,V)*1.06)+(vCol*.7+.3)*vGlow; o=vec4(c*a*(vMat<.5?.62:1.),a*vMat); }`;
+const FRAG_SOLID=COMMON+LIGHT+`
+uniform float uInk;
+void main(){ if(vA<.02)discard; float u=vUV.x,v=vUV.y; vec3 N,V,c=vCol;
+  if(vMat>2.5&&vMat<3.5){                              // tulle: almost nothing, except along the pleats and where it turns away
+    c=lit(c,N,V); float w=pow(.5+.5*sin(v*6.28318*78.),6.), edge=pow(1.-abs(dot(N,V)),2.), a=(.035+.15*w+.20*edge)*vA; o=vec4(c*a,a*.35); return; }
+  if(vMat>.5&&vMat<1.5){ float w=abs(fract(u*6.5+.10*sin(v*9.))-.5)*2.; c*=mix(1.,.76+.28*smoothstep(0.,.45,w),v); c*=1.+.32*smoothstep(.93,1.,v); }        // petal veins and a pale lip
+  else if(vMat>1.5&&vMat<2.5){ float w=abs(fract(v*8.-abs(u)*2.4)-.5)*2.; c*=.80+.25*smoothstep(.0,.3,w); c+=vec3(.10,.16,.10)*(1.-smoothstep(.02,.09,abs(u))); }   // leaf ribs
+  c=film(lit(c,N,V))*mix(vCol,vec3(1.),.42)*uInk;
+  if(vMat>3.5){ vec3 H=normalize(L+V); c+=vec3(.86,.74,1.)*(pow(max(0.,dot(N,H)),16.)*.42+smoothstep(.40,.47,abs(v-.5))*.08)*vOcc; }          // satin sheen
+  c+=vCol*vGlow*.25; o=vec4(c*vA,vA); }`;
+const QUAD=`#version 300 es
+out vec2 vP; void main(){ vP=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.); gl_Position=vec4(vP,0.,1.); }`;
+const FRAG_SKY=()=>COMMON+`in vec2 vP; out vec4 o; uniform float uHz;
+float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
+float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*n(p);p=p*2.03+7.1;a*=.5;}return s;}
+float mare(vec2 q){return ${MARIA.map(([x,y,r,k])=>`${k.toFixed(3)}*exp(-dot(q-vec2(${x.toFixed(3)},${y.toFixed(3)}),q-vec2(${x.toFixed(3)},${y.toFixed(3)}))/${(r*r).toFixed(4)})`).join('+')};}
+const vec3 CR[${craters.length}]=vec3[](${craters.map(c=>`vec3(${c.map(v=>v.toFixed(4))})`)});
+float moonface(vec2 q){                                // seas, craters lit from the upper left, bright rays from the southern crater
+  float g=fbm(q*5.+3.), fine=fbm(q*21.), m=1.10-.74*min(1.,mare(q+(vec2(fbm(q*6.),fbm(q*6.+9.))-.5)*.20))+(g-.5)*.40+(fine-.5)*.34;
+  for(int i=0;i<${craters.length};i++){ vec2 e=q-CR[i].xy; float d=length(e)/CR[i].z; if(d<1.6){ float w=(d-1.)/.17; m+=.46*exp(-w*w)*(.30+.70*dot(e,vec2(.7,-.7))/(length(e)+1e-4))-.20*(1.-smoothstep(.6,.9,d)); } }
+  vec2 t=q-vec2(.1,-.66); float d=length(t); m+=.40*exp(-d*2.6)*pow(.5+.5*sin(atan(t.y,t.x)*9.+sin(d*9.)),2.);
+  return m;
+}
+// round little hills, one behind the other: the further, the paler
+float hill(int i,float x){ return i==0?.300+.052*sin(x*2.3+.6)+.026*sin(x*5.1+2.)+.008*sin(x*13.):i==1?.205+.046*sin(x*3.1+2.4)+.020*sin(x*7.3+.3)+.006*sin(x*17.+1.):i==2?.122+.036*sin(x*4.0+4.4)+.014*sin(x*9.1+1.7)+.004*sin(x*23.):.040+.014*sin(x*5.3+1.1)+.006*sin(x*13.+4.); }
+// cherry trees standing on a hill
+vec4 trees(vec2 p,int i,float w,float dense){
+  vec4 t=vec4(0.); float id0=floor(p.x/w);
+  for(float k=-1.;k<1.5;k++){ float id=id0+k, a=h(vec2(id,float(i)*7.+3.)), b=h(vec2(id+31.,float(i)*3.+1.)); if(a>dense)continue;
+    float cx=(id+.5+(b-.5)*.7)*w, R=w*(.27+.20*fract(b*7.)), base=hill(i,cx)-.004; vec2 c=vec2(cx,base+R*1.45), e=p-c;
+    float trunk=smoothstep(R*.13,R*.07,abs(e.x+e.y*.18*sin(b*30.)))*step(p.y,c.y)*step(base,p.y); t=mix(t,vec4(.12,.045,.075,1.),trunk);
+    float d=length(e*vec2(1.,1.22))+(n(p/R*2.6+id*5.)-.5)*R*.75+(n(p/R*7.+id)-.5)*R*.30, m=smoothstep(R*1.02,R*.86,d);
+    float sun=clamp(.55+dot(e/R,vec2(-.38,.46))+(n(p/R*6.+9.)-.5)*.8,0.,1.); t=mix(t,vec4(mix(vec3(.46,.13,.27),vec3(1.,.70,.79),sun),1.),m); }
+  return t;
+}
+vec4 world(vec2 p,float up){                           // everything above the shore; alpha is 1 on land, 0 in the open sky
+  float y=max(0.,p.y-uHz); vec2 q=(p-uMoon.xy)/uMoon.z; float d=length(q), away=max(d-1.,0.);
+  vec3 c=mix(vec3(.70,.29,.40),vec3(.40,.115,.245),smoothstep(0.,.48,y)); c=mix(c,vec3(.225,.062,.150),smoothstep(.30,.85,y)); c=mix(c,vec3(.105,.034,.082),smoothstep(.70,1.42,y));
+  c+=vec3(.62,.32,.34)*(.34*exp(-away*4.2)+.10*exp(-away*.9))*up;
+  float land=0.;
+  // long evening clouds, lit from below by the last light and from above by the moon
+  float f=fbm(vec2(p.x*1.7-uWind*.012,p.y*6.5+2.)), f2=fbm(vec2(p.x*3.9-uWind*.02,p.y*15.+8.)), cl=smoothstep(.46,.76,f*.78+f2*.28)*smoothstep(.16,.36,y)*(1.-smoothstep(1.0,1.45,y));
+  vec3 cc=mix(vec3(.80,.36,.47),vec3(.36,.14,.29),smoothstep(.25,.95,y))+vec3(.42,.24,.24)*exp(-away*1.6)*up;
+  c=mix(c,cc*(.72+.6*f2),cl*.26);
+  if(d<1.){ float m=moonface(q)*(1.-.32*pow(d,6.))*(1.-.40*smoothstep(-.10,1.10,q.x*.72-q.y*.55)); c=mix(c,mix(vec3(.30,.145,.17),vec3(1.,.835,.75),clamp(m,0.,1.15)),smoothstep(1.,.985,d)*up); }
+  for(int i=0;i<4;i++){
+    float k=float(i), x=p.x-uBg.x*k*.9, r=hill(i,x), in1=max(0.,r-y); vec2 s=vec2(x,y);
+    if(y<r+.004){ vec3 hc=i==0?vec3(.60,.235,.355):i==1?vec3(.435,.145,.260):i==2?vec3(.270,.082,.175):vec3(.130,.042,.095);
+      float terrace=.5+.5*sin(in1*(190.+k*50.)+fbm(vec2(x*6.,k))*9.), turf=fbm(vec2(x*26.,y*60.)+k*9.);
+      hc*=.72+.30*terrace+.42*turf; hc*=1.-.42*smoothstep(.0,.11,in1); hc+=vec3(.62,.30,.34)*exp(-in1*(70.+k*20.))*(.80-.10*k); hc+=vec3(.62,.27,.34)*smoothstep(.10,.0,y)*(1.-k*.30)*.35;      // moonlit crest, mist in the valley
+      float bl=n(vec2(x*120.,y*170.)+k*40.); hc=mix(hc,vec3(.96,.52,.66),smoothstep(.80,.92,bl)*.55*(k<.5?.4:1.));                                       // scattered blossom
+      float e=smoothstep(r+.003,r-.003,y); c=mix(c,hc,e); land=max(land,e); }
+    if(y<r-.02||y>r+.14)continue;
+    vec4 t=i==0?trees(s,0,.040,.42):i==1?trees(s,1,.062,.50):i==2?trees(s,2,.090,.52):trees(s,3,.058,.80);
+    c=mix(c,mix(t.rgb,vec3(.62,.26,.39),.46-.15*k),t.a); land=max(land,t.a);
+  }
+  return vec4(c,land);
+}
+void main(){
+  vec2 p=vP*vec2(uAsp,1.)/uBg.z-uBg.xy; float up=smoothstep(.4,3.,uT); vec4 c;
+  if(p.y>uHz)c=world(p,up);
+  else{                                                // the lake: the same world upside down, broken by ripples
+    float dp=uHz-p.y, far=1./(dp+.09); vec2 w=vec2(p.x*far*2.,far*3.);
+    float a=n(w*vec2(1.6,7.)+vec2(uWind*.12,uWind*.55))-.5, b=n(w*vec2(5.,21.)-vec2(uWind*.2,uWind*.9))-.5;
+    float t=uNow-uTap.z; vec2 g=(p-uTap.xy/uBg.z+uBg.xy)*vec2(1.,3.1); float lg=length(g), ring=sin((lg-t*.5)*70.)*exp(-pow((lg-t*.5)/.09,2.))*exp(-t*1.3)*step(0.,t);
+    float r=(a*.06+b*.028)*smoothstep(0.,.12,dp)+ring*.03;
+    c=world(vec2(p.x+r*.8,uHz+dp*1.12+r*1.5),up); c.rgb*=vec3(.66,.58,.70); c.a=.62*(1.-smoothstep(.10,.55,dp));
+    float gl=exp(-pow((p.x-uMoon.x)/(uMoon.z*.55+dp*.22),2.))*smoothstep(.12,.42,a+b*.8+.10)*up; c.rgb+=vec3(1.,.72,.66)*gl*.62*exp(-dp*1.4)+vec3(1.,.70,.72)*max(0.,ring)*.35;
+    c.rgb+=vec3(.90,.46,.52)*exp(-dp*90.)*.55; c.rgb*=mix(1.,.50,smoothstep(.12,.62,dp));
+  }
+  o=vec4(c.rgb*uDim,c.a);
+}`;
+// the backdrop is typed, not painted: every cell of the screen holds one letter of the sentence, inked with the colour of the world behind it
+const FRAG_COPY=COMMON+`in vec2 vP; out vec4 o; uniform sampler2D uTex,uGlyph; uniform vec2 uRes,uCell; uniform float uLod; uniform vec3 uDisc; uniform vec4 uTrail[${TRAIL}];
+const int SAY[11]=int[](${[...TEXT].map(c=>CHARS.indexOf(c))});
+float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+void main(){
+  vec2 uv=vP*.5+.5, px=vec2(uv.x,1.-uv.y)*uRes, cell=floor(px/uCell), at=fract(px/uCell), mid=(cell+.5)*uCell/uRes, p=vP*vec2(uAsp,1.); mid.y=1.-mid.y;
+  vec2 pm=(mid*2.-1.)*vec2(uAsp,1.); float id=h(cell), f=0.; for(int i=0;i<${TRAIL};i++){vec2 d=pm-uTrail[i].xy; f+=uTrail[i].z*exp(-dot(d,d)*uTrail[i].w*.8);} f=1.-exp(-1.4*f);
+  float age=uNow-uTap.z, wave=(length(pm-uTap.xy)-age*.95)/.06, ring=exp(-wave*wave)*exp(-age*1.7)*step(0.,age);
+  vec4 soft=texture(uTex,uv), c=texture(uTex,mid);
+  int ch=SAY[int(mod(cell.x+floor(h(vec2(cell.y,3.))*11.)+floor(f*(id*6.+2.)),11.))];
+  float ink=textureLod(uGlyph,vec2((float(ch)+.5+(at.x-.5)*.74)/8.,at.y),uLod).r*1.15;
+  float on=smoothstep(id*2.1,id*2.1+.5,uT), typed=on*(1.-smoothstep(id*2.1+.4,id*2.1+1.2,uT));                          // cells type themselves in at the start
+  float blink=.86+.42*pow(.5+.5*sin(uWind*(.6+id)+id*50.),10.);
+  vec3 letter=mix(soft.rgb,c.rgb,.35)*1.42*blink+vec3(.050,.020,.034)+vec3(1.,.66,.76)*(typed*.8+f*.55+ring*.55);
+  float land=soft.a, seen=smoothstep(0.,2.6,uT); vec3 col=soft.rgb*seen;                                      // the sky stays blank
+  col=mix(col,mix(soft.rgb*.90,letter,min(1.,ink)*.80)*on,land);
+  if(id>.990&&c.a<.01&&mid.y>.70){ float tw=pow(.5+.5*sin(uWind*(.5+id*9.)+id*900.),2.), r=length((at-.5)*uCell); col+=vec3(1.,.84,.84)*exp(-r*r*2.2)*(.15+.7*tw)*seen; }      // a few stars, high up
+  col*=1.-.30*dot(vP*vec2(.7,.75),vP*vec2(.7,.75)); o=vec4(col+(h(gl_FragCoord.xy)-.5)/120.,1.);
+}`;
+// points of light: fireflies that drift towards the finger, and star-shaped glints on the petals (negative seed)
+const VERT_FLY=COMMON+`layout(location=0) in vec4 aM; uniform mat4 uP,uV,uV0; uniform float uTan,uPx; uniform vec3 uFinger; out vec4 vK; flat out float vStar;
+void main(){ float s=abs(aM.w); vStar=step(aM.w,0.); vec3 C;
+  if(vStar>.5){ C=(uV*vec4(aM.xyz,1.)).xyz; C*=1.-.09/length(C); float on=pow(.5+.5*sin(uWind*(.35+.5*fract(s*13.))+s*70.),14.); vK=vec4(1.,.93,.95,on*smoothstep(${(DONE-4).toFixed(1)},${DONE.toFixed(1)},uT)); gl_PointSize=(.13+.20*fract(s*31.))*uPx/-C.z; }
+  else { float big=step(.88,s); vec3 P=aM.xyz+vec3(sin(uWind*.31+s*50.),sin(uWind*.43+s*90.)*.6,cos(uWind*.27+s*70.))*.55;
+    C=(uV0*vec4(P,1.)).xyz; vec2 at=C.xy/(-C.z*uTan), d=uFinger.xy-at; C.xy+=d*exp(-dot(d,d)*7.)*uFinger.z*.75*(-C.z*uTan);
+    float on=pow(.5+.5*sin(uWind*(.7+s)+s*60.),2.); vK=vec4(mix(vec3(1.,.76,.34),vec3(1.,.62,.70),step(.7,fract(s*17.))),mix(.2+.8*on,.07,big)*smoothstep(3.,7.,uT)); gl_PointSize=mix(.13+.12*fract(s*31.),.8,big)*uPx/-C.z; }
+  gl_Position=uP*vec4(C,1.); }`;
+const FRAG_FLY=`#version 300 es
+precision highp float; in vec4 vK; flat in float vStar; out vec4 o;
+void main(){ vec2 p=abs(gl_PointCoord-.5)*2.; float r=length(p), a;
+  if(vStar>.5)a=exp(-p.x*26.-p.y*4.5)+exp(-p.y*26.-p.x*4.5)+exp(-r*r*40.)*.7; else a=exp(-r*r*5.)*.4+exp(-r*r*70.);
+  a*=smoothstep(1.,.6,r)*vK.a; o=vec4(vK.rgb*a,0.); }`;
+
+/* ---------- WebGL ---------- */
+let gl,prog,vao,soft;
+function program(vs,fs){
+  const p=gl.createProgram();
+  for(const[t,s]of[[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){
+    const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);
+    if(!gl.getShaderParameter(h,gl.COMPILE_STATUS)&&!gl.isContextLost())throw Error(gl.getShaderInfoLog(h));
+    gl.attachShader(p,h);
+  }
+  gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS)&&!gl.isContextLost())throw Error(gl.getProgramInfoLog(p));
+  return{p,u:new Proxy({},{get:(c,n)=>n in c?c[n]:c[n]=gl.getUniformLocation(p,n)})};
+}
+const buffer=arr=>{gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW)};
+function upload(){
+  vao=[data.body,data.letters].map((arr,g)=>{
+    const v=gl.createVertexArray();gl.bindVertexArray(v);buffer(arr);
+    let o=0;[3,3,3,3,3,3,3,4,4].forEach((n,i)=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,STRIDE*4,o*4);if(g)gl.vertexAttribDivisor(i,1);o+=n});
+    if(g){buffer(new Float32Array([-.5,-.5,.5,-.5,-.5,.5,.5,.5]));gl.enableVertexAttribArray(9);gl.vertexAttribPointer(9,2,gl.FLOAT,false,0,0)}
+    else{gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,data.tris,gl.STATIC_DRAW)}
+    return v;
+  });
+  vao[2]=gl.createVertexArray();gl.bindVertexArray(vao[2]);buffer(data.glints);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0);
+  vao[3]=gl.createVertexArray();gl.bindVertexArray(null);
+}
+function setup(){
+  prog={solid:program(VERT(false),FRAG_SOLID),letter:program(VERT(true),FRAG_LETTER),sky:program(QUAD,FRAG_SKY()),copy:program(QUAD,FRAG_COPY),fly:program(VERT_FLY,FRAG_FLY)};
+  upload();
+  const S=128, t=document.createElement('canvas');t.width=S*8;t.height=S;const x=t.getContext('2d');
+  x.fillRect(0,0,S*8,S);x.fillStyle='#fff';x.textAlign='center';x.textBaseline='alphabetic';x.font=`700 ${S*1.28}px "Courier Prime",ui-monospace,"Courier New",monospace`;
+  [...CHARS].forEach((c,i)=>x.fillText(c,(i+.5)*S,S*.87));
+  gl.bindTexture(gl.TEXTURE_2D,gl.atlas=gl.createTexture());gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,t);gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  const an=gl.getExtension('EXT_texture_filter_anisotropic');if(an)gl.texParameterf(gl.TEXTURE_2D,an.TEXTURE_MAX_ANISOTROPY_EXT,4);
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  soft={tex:gl.createTexture(),fb:gl.createFramebuffer()};resize();
+}
+
+/* ---------- layout and touch ---------- */
+const TAN=Math.tan(14*rad), MID=1.12, TILT=.25, LEAN=-.17, HZ=-.42;      // MID lifts the bouquet's middle to the origin; it leans away from the moon
+let W=1,H=1,asp=1,fit=20,ratio=Math.min(devicePixelRatio||1,2.5),moon=[0,.4,.3],moonAt=[0,0,0],drop=0,side=-.26,cell=8,tick=0;
+let yaw=calm?0:-1.4,pitch=TILT,vy=0,vp=0,zoom=1,zoomTo=1,pan=[0,0],panTo=[0,0];
+let T=calm?99:0,dir=1,now=0,last=0,touched=-9,swing=-.6,swingV=0,fallAt=0,slow=0,V=null;
+const trail=Array.from({length:TRAIL},()=>[9,9,0]), fall=new Float32Array(FALLING*4).fill(-99), tap=[0,0,-99], fingers=new Map(), finger=[9,9,0];
+let trailAt=0, pinch=null, down=null;
+
+function measure(){
+  W=innerWidth;H=innerHeight;asp=W/H;const half=Math.max(2.82/asp,4.95);fit=half/TAN;drop=3.17-.69*half;side=asp>.55&&asp<1?.02:-.26;      // the stems always end just above the help text
+  const r=asp<.8?.162:clamp(.09+.16*asp,.2,.36), caption=Math.max(18,.028*H)+3.84*clamp(.044*W,16,24);      // the moon keeps to the upper left, under the words and clear of the flowers
+  moon=[Math.max(-asp+r+.035,-1.2),asp>1.2?.42:asp>.8?.6:Math.min(.625,1-2*(caption+8)/H-r),r]; cell=clamp(H*.0066,5.2,7);
+}
+function resize(){
+  measure();canvas.width=W*ratio;canvas.height=H*ratio;
+  const s=Math.min(ratio>1.6?1.25:1,1100/W);soft.w=Math.ceil(W*s);soft.h=Math.ceil(H*s);
+  gl.bindTexture(gl.TEXTURE_2D,soft.tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,soft.w,soft.h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  for(const p of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,soft.fb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,soft.tex,0);gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+}
+const ndc=(x,y)=>[(x/W*2-1)*asp,1-y/H*2];
+const NEAR=4.4, dist=()=>mix(NEAR,fit,zoom);
+const touchAt=(x,y,s)=>{const[a,b]=ndc(x,y),t=trail[trailAt];if(t[2]>.05&&hypot(t[0]-a,t[1]-b)<.035){t[0]=a;t[1]=b;t[2]=Math.max(t[2],s)}else{trailAt=(trailAt+1)%TRAIL;trail[trailAt]=[a,b,s]}finger.splice(0,3,a,b,1)};
+const limit=()=>{const m=1-zoomTo;panTo[0]=clamp(panTo[0],-2.3*m,2.3*m);panTo[1]=clamp(panTo[1],-2.9*m,2.9*m)};
+function zoomBy(z,x,y){                                // keep the point under the fingers where it is
+  const[a,b]=ndc(x,y),d0=mix(NEAR,fit,zoomTo);zoomTo=clamp(z,0,1);const d1=mix(NEAR,fit,zoomTo);
+  panTo[0]+=a*TAN*(d1-d0);panTo[1]+=b*TAN*(d1-d0);limit();
+}
+function shed(x,y,n){for(let i=0;i<n;i++){const j=fallAt++%FALLING*4;fall.set([x+(Math.random()-.5)*.5,y+(Math.random()-.5)*.4,1.1+Math.random()*.9,now+i*.07],j)}}
+const mul=(a,b)=>{const o=[];for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o.push(s)}return o};
+const project=(M,p)=>{const v=[0,1,2].map(r=>M[r]*p[0]+M[4+r]*p[1]+M[8+r]*p[2]+M[12+r]);return[v[0]/(-v[2]*TAN),v[1]/(-v[2]*TAN),-v[2]]};
+
+/* messages: a tap on a flower gives the next one, a tap on the moon gives the moon's */
+let message='',messageEnds=0,nextFlower=0,shown='',swap=0;
+function write(text){
+  shown=text;clearTimeout(swap);const el=$('line'),was=el.classList.contains('wait');el.classList.add('wait');if(!text)return;
+  swap=setTimeout(()=>{
+    let i=0;el.replaceChildren(...text.split(' ').flatMap((w,n)=>{const b=document.createElement('b');for(const c of w){const s=document.createElement('i');s.textContent=c;
+      s.style.cssText=`--d:${(i++*.022).toFixed(3)}s;--x:${(Math.random()*60-30).toFixed()}px;--y:${(20+Math.random()*50).toFixed()}px;--r:${(Math.random()*120-60).toFixed()}deg`;b.append(s)}return n?[' ',b]:[b]}));
+    el.setAttribute('aria-label',text);el.classList.toggle('long',text.length>60);el.classList.remove('wait');
+  },was?0:430);
+}
+const say=t=>{message=t;messageEnds=now+5+t.length*.05};
+function tapped(x,y){
+  const[a,b]=ndc(x,y),d=TAN*(dist()-1.5);tap.splice(0,3,a,b,now);
+  if(T<DONE-4)return;
+  const hit=heads.map(h=>({h,p:project(V,h.c)})).filter(({h,p})=>hypot(p[0]-a,p[1]-b)<h.s*(h.closed?.75:1.05)/(TAN*p[2])).sort((m,n)=>m.p[2]-n.p[2])[0];
+  if(hit){shed(a*d-pan[0]-side,(b*d-pan[1]-drop*zoom)/cos(pitch)-MID,6);say(FLOWERS[nextFlower++%FLOWERS.length])}
+  else if(hypot(a-moonAt[0],b-moonAt[1])<moonAt[2]*1.05)say(MOON);
+}
+canvas.addEventListener('pointerdown',e=>{
+  canvas.setPointerCapture(e.pointerId);fingers.set(e.pointerId,[e.clientX,e.clientY]);touched=now;
+  down=fingers.size===1?{x:e.clientX,y:e.clientY,t:e.timeStamp}:null;vy=vp=0;pinch=null;touchAt(e.clientX,e.clientY,1);
+});
+canvas.addEventListener('pointermove',e=>{
+  const p=fingers.get(e.pointerId);
+  if(fingers.size<2)touchAt(e.clientX,e.clientY,p?1:.55);
+  if(!p)return;
+  touched=now;const dx=e.clientX-p[0],dy=e.clientY-p[1];p[0]=e.clientX;p[1]=e.clientY;
+  if(down&&hypot(e.clientX-down.x,e.clientY-down.y)>9)down=null;
+  if(fingers.size===1){const k=.0062*mix(.25,1,zoom);yaw+=dx*k;pitch=clamp(pitch+dy*k*.7,-.2,1.2);vy=mix(vy,dx*k*60,.4);vp=mix(vp,dy*k*42,.4)}
+  else if(fingers.size===2){
+    const[a,b]=[...fingers.values()],d=hypot(a[0]-b[0],a[1]-b[1]),x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;
+    if(pinch){const u=2*TAN*dist()/H;panTo[0]+=(x-pinch.x)*u;panTo[1]-=(y-pinch.y)*u;zoomBy((mix(NEAR,fit,zoomTo)*pinch.d/d-NEAR)/(fit-NEAR),x,y)}
+    pinch={d,x,y};
+  }
+});
+const lift=e=>{
+  if(!fingers.delete(e.pointerId))return;pinch=null;touched=now;
+  if(down&&e.type==='pointerup'&&e.timeStamp-down.t<320)tapped(e.clientX,e.clientY);
+  down=null;
+};
+canvas.addEventListener('pointerup',lift);canvas.addEventListener('pointercancel',lift);
+canvas.addEventListener('wheel',e=>{e.preventDefault();touched=now;zoomBy(zoomTo+clamp(e.deltaY,-60,60)*.0022,e.clientX,e.clientY)},{passive:false});
+for(const t of['gesturestart','gesturechange'])document.addEventListener(t,e=>e.preventDefault());   // iOS page zoom
+$('again').onclick=()=>{dir=-1;T=Math.min(T,DONE);zoomTo=1;panTo=[0,0];message=''};
+$('tag').onclick=()=>$('note').showModal();
+$('note').onclick=e=>{if(e.target===$('note'))$('note').close()};
+
+/* ---------- frame ---------- */
+function frame(ms){
+  requestAnimationFrame(frame);
+  const raw=(ms-last)/1000,dt=Math.min(.05,raw||0);last=ms;now+=dt;
+  if(dir>0&&!calm&&T<DONE-3&&T+dt>=DONE-3)for(let i=0;i<5;i++)shed((i-2)*.8,1.4-abs(i-2)*.4,2);      // the last flower opens and lets a few petals go
+  T+=dir>0?dt:-dt*7;if(T<0){T=0;dir=1}
+  // a phone that cannot keep up gets fewer pixels rather than fewer frames (a steady 30 fps is iPhone low power mode, leave it)
+  slow=raw>.04&&raw<.2?slow+1:Math.max(0,slow-1);if(slow>45&&ratio>1.3){ratio=Math.max(1.3,ratio-.35);slow=0;resize()}
+  if(!fingers.size){
+    yaw+=vy*dt;pitch=clamp(pitch+vp*dt,-.2,1.2);const f=exp(-dt*2.2);vy*=f;vp*=f;finger[2]*=exp(-dt*1.4);
+    if(!calm&&now-touched>4&&zoomTo>.6){               // left alone, it sways back to the bow and the tag
+      const e=Math.min(1,(now-touched-4)/3),home=Math.round(yaw/(2*PI))*2*PI+.42*sin(now*.3+2.4);yaw+=(home-yaw)*dt*.42*e;pitch+=(TILT-pitch)*dt*.5*e}
+  }
+  const s=1-exp(-dt*11);zoom=mix(zoom,zoomTo,s);pan=pan.map((p,i)=>mix(p,panTo[i],s));
+
+  const D=dist(),cy=cos(yaw),sy=sin(yaw),cx=cos(pitch),sx=sin(pitch),cl=cos(LEAN),sl=sin(LEAN),wind=calm?40:now;
+  const place=[1,0,0,0, 0,1,0,0, 0,0,1,0, pan[0]+side,pan[1]+drop*zoom,-D,1], lean=[cl,sl,0,0, -sl,cl,0,0, 0,0,1,0, 0,0,0,1], nod=[1,0,0,0, 0,cx,sx,0, 0,-sx,cx,0, 0,cx*MID,sx*MID,1], spin=[cy,0,-sy,0, 0,1,0,0, sy,0,cy,0, 0,.03*sin(wind*.9),0,1];
+  const V0=mul(place,nod); V=mul(place,mul(lean,mul(nod,spin)));
+  const n=.4,F=70,P=[1/(TAN*asp),0,0,0,0,1/TAN,0,0,0,0,(F+n)/(n-F),-1,0,0,2*F*n/(n-F),0];
+  const grow=1+(1-zoom)*.7,bg=[-sin(yaw)*.03+pan[0]*.03,(pitch-TILT)*.14+pan[1]*.03,grow];moonAt=[(moon[0]+bg[0])*grow,(moon[1]+bg[1])*grow,moon[2]*grow];
+  const tr=new Float32Array(TRAIL*4);trail.forEach((t,i)=>{const held=fingers.size&&i===trailAt;if(!held)t[2]*=exp(-dt*2.1);tr.set([t[0],t[1],t[2],70/Math.min(1,asp*1.35)**2],i*4)});
+
+  if(!gl.isContextLost()){
+    const use=(p,v)=>{const u=p.u;gl.useProgram(p.p);gl.bindVertexArray(v);
+      gl.uniform3f(u.uMoon,...moon);gl.uniform3f(u.uBg,...bg);gl.uniform1f(u.uAsp,asp);gl.uniform1f(u.uNow,now);gl.uniform1f(u.uWind,wind);gl.uniform1f(u.uT,T);gl.uniform1f(u.uDim,mix(.4,1,zoom));gl.uniform4f(u.uTap,...tap,0);
+      gl.uniformMatrix4fv(u.uP,false,P);gl.uniformMatrix4fv(u.uV,false,V);gl.uniformMatrix4fv(u.uV0,false,V0);gl.uniform1f(u.uTan,TAN);gl.uniform1f(u.uD,D);gl.uniform1f(u.uInk,mix(.36,.88,zoom));gl.uniform1f(u.uHz,HZ);gl.uniform2f(u.uLamp,moon[0]*TAN*fit+pan[0],moon[1]*TAN*fit+pan[1]);
+      gl.uniform4fv(u.uTrail,tr);gl.uniform4fv(u.uFall,fall);return u};
+    let u;gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.depthMask(false);
+    if(fingers.size||!(tick++%2)){gl.bindFramebuffer(gl.FRAMEBUFFER,soft.fb);gl.viewport(0,0,soft.w,soft.h);use(prog.sky,vao[3]);gl.drawArrays(gl.TRIANGLES,0,3)}      // the landscape is slow: every other frame is enough
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,canvas.width,canvas.height);
+    gl.bindTexture(gl.TEXTURE_2D,soft.tex);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,gl.atlas);gl.activeTexture(gl.TEXTURE0);
+    u=use(prog.copy,vao[3]);gl.uniform1i(u.uGlyph,1);gl.uniform2f(u.uRes,W,H);gl.uniform2f(u.uCell,cell*.69,cell);gl.uniform1f(u.uLod,Math.max(0,Math.log2(128/(cell*ratio))-.6));gl.uniform3f(u.uDisc,...moonAt);gl.drawArrays(gl.TRIANGLES,0,3);
+    gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);
+    use(prog.solid,vao[0]);gl.drawElements(gl.TRIANGLES,data.solid,gl.UNSIGNED_INT,0);
+    gl.depthMask(false);gl.drawElements(gl.TRIANGLES,data.veil,gl.UNSIGNED_INT,data.solid*4);
+    gl.bindTexture(gl.TEXTURE_2D,gl.atlas);use(prog.letter,vao[1]);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,data.letters.length/STRIDE);
+    u=use(prog.fly,vao[2]);gl.uniform3f(u.uFinger,...finger);gl.uniform1f(u.uPx,canvas.height/TAN/2);gl.drawArrays(gl.POINTS,0,data.glints.length/4);
+  }
+  // the tag is a real button that follows the ribbon's knot and swings as the bouquet turns
+  const knot=project(V,[.05,TIE,.44]),front=cy>.15&&T>START+6.5;
+  swingV+=(-(swing+.6)*26-swingV*2.4-vy*5)*dt;swing=clamp(swing+swingV*dt,-1.7,1);
+  $('tag').style.transform=`translate(${(knot[0]/asp*.5+.5)*W}px,${(.5-knot[1]*.5)*H}px) rotate(${swing}rad) scale(${clamp(fit/D*Math.min(1.1,W/440),.78,1.8)})`;
+  $('tag').classList.toggle('wait',!front);$('tag').style.pointerEvents=front?'':'none';
+  const done=dir>0&&T>DONE-2,wide=zoomTo>.8,want=dir<0?'':message&&now<messageEnds?message:T<4.4&&T>.5?OPENING:done&&wide?LINE:'';
+  if(want!==shown)write(want);
+  $('help').classList.toggle('wait',!done||!wide);$('again').disabled=!done;
+}
+
+async function start(){
+  gl=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'high-performance'});
+  if(!gl){canvas.remove();$('line').classList.remove('wait');$('help').hidden=true;$('note').show();return}
+  if(matchMedia('(hover:hover) and (pointer:fine)').matches)$('hint').textContent='Tap a flower. Drag to turn them. Scroll to read.';
+  measure();build();
+  await Promise.race([document.fonts.load('700 40px "Courier Prime"').catch(()=>{}),new Promise(r=>setTimeout(r,2500))]);
+  setup();addEventListener('resize',resize);
+  canvas.addEventListener('webglcontextlost',e=>e.preventDefault());canvas.addEventListener('webglcontextrestored',setup);
+  requestAnimationFrame(t=>{last=t;frame(t)});
+}
+start();
+}
+</script>
+</body>
+</html>
